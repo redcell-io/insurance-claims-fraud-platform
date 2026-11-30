@@ -1,0 +1,43 @@
+# Override for docker-compose.deploy.yml that adds the separate API
+# test console as one more container on the same host, joined to the
+# same compose network as every claim-fraud-platform service — so it
+# can reach them by compose service name (tenant-config-svc:9094, etc.)
+# exactly like orchestration-service already does, with no new gRPC
+# ports exposed publicly and no SSH tunnels needed.
+#
+# This file only ever references the console's image by tag, pulled
+# from the same private OCIR namespace as every other service image —
+# its own Dockerfile/source lives and is built entirely in its own,
+# separate project, and never enters this repo. See DECISIONS.md.
+#
+# Usage: docker compose -f docker-compose.deploy.yml
+#   -f docker-compose.deploy.images.yml -f docker-compose.deploy.console.yml
+#   up -d
+#
+# OCIR_REGION, OCIR_NAMESPACE, CONSOLE_IMAGE_TAG, DOCKER_GID must be set
+# in the environment — infra/terraform/*'s cloud-init sets all four
+# before invoking this; set them yourself if running this file by hand
+# (DOCKER_GID: `getent group docker | cut -d: -f3` on the host).
+services:
+  test-console:
+    image: ${OCIR_REGION}.ocir.io/${OCIR_NAMESPACE}/claimfraud/test-console:${CONSOLE_IMAGE_TAG:-latest}
+    container_name: claimfraud-deploy-test-console
+    environment:
+      PORT: "8090"
+    ports:
+      - "8090:8090"
+    restart: unless-stopped
+    networks: [claimfraud]
+    # Gives the console's own Docker-based log-tail source a way to talk
+    # to the Docker daemon running on this same host, to query sibling
+    # containers (claimfraud-deploy-*). Read-only — only needs to list/
+    # inspect/stream logs, never create or stop containers.
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    # The container runs as a non-root user with no inherent access to
+    # the host's docker.sock — group_add puts it in the host's actual
+    # "docker" group (GID varies per host/distro, so computed at
+    # cloud-init time rather than hardcoded) instead of loosening the
+    # socket's own permissions globally.
+    group_add:
+      - "${DOCKER_GID}"

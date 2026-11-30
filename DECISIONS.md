@@ -979,3 +979,171 @@ true` itself.
 completed successfully yet — the two bugs above blocked it mid-session.
 Retrying it is still the explicit next step, and the instance should not
 be left running past that given it's real paid compute.
+
+## 24. Test-coverage gaps identified while building the verification skill — tracked as backlog, not yet addressed
+
+**Context:** writing `.claude/skills/verify-changes/SKILL.md` (a
+workflow that runs this repo's unit tests, integration tests, and the
+same test catalog via a separate API test console, then reports
+pass/fail honestly) required actually enumerating what test coverage
+exists today, service by service. Doing that surfaced real gaps that
+predate the skill and aren't fixed by it — the skill reports them
+honestly each time it runs, it doesn't close them.
+
+**Gaps found, now tracked as backlog:**
+
+1. **`claims-gateway` and `tenant-config-svc` have zero unit test
+   files.** `go test ./...` in either reports "no test files" — not a
+   pass, a real blind spot. `claims-gateway`'s `SubmitClaim` handler in
+   particular has untested branches for tenant-not-found,
+   tenant-not-active, and orchestration-call-failure (it already logs
+   on exactly those three branches and nowhere else — see
+   `internal/handler/claims.go`); none of that error-path behavior is
+   covered. `model-service` and `orchestration-service` are the only Go
+   modules with real tests.
+2. **`docs/manual-test-cases.md`'s 14 TC cases cover only the happy
+   path** per service — no malformed-payload, unknown-tenant, or
+   DAG-timeout/`on_failure`-triggered cases, even though that logic
+   exists (DAG node `timeout_ms`/`max_retries`/`on_failure`, see #17/#20).
+   Several TC entries' own "Last verified" notes are already stale
+   relative to current code and need re-running, not just trusting.
+3. **The 3 Java services' tests are unit-only** (one test file each,
+   covering their core transform logic) — no Spring integration test,
+   no failsafe/`src/it` profile anywhere in the repo.
+4. **The API-console test layer has never been exercised against a real
+   cloud deployment** — only against a local, host-native stack. The
+   in-progress AWS redeploy (co-locating the console on the same
+   instance, see the verify-changes skill and its own deployment
+   wiring) is meant to close exactly this gap, but as of this entry it
+   hasn't run yet.
+
+**Why tracked here rather than just fixed immediately:** the user
+explicitly asked for these to be recorded as tasks to address, not
+silently patched in passing — these are real scope, not a quick aside
+to the skill/console work in progress.
+**How to apply:** treat 1–3 as a real backlog, independent of the
+AWS-redeploy proof-of-concept in progress; don't assume "the
+verify-changes skill exists" means these are covered. When picked up:
+add REST-handler tests for `claims-gateway` covering its three logged
+error branches first (highest-value, already-identified gap), then
+`tenant-config-svc`'s config-loading/lookup logic, then extend
+`docs/manual-test-cases.md` with error-path TC cases. Re-verify every
+TC entry already flagged stale before trusting it. Item 4 is tracked
+separately in this session's own memory/plan — resume the AWS redeploy
+to close it rather than treating it as a new, separate task.
+
+## 25. CI/CD pipeline — planned, explicitly sequenced after the current AWS proof-of-concept and the #24 test backlog
+
+**Decision, not yet started:** there is still no CI/CD pipeline for
+this repo (no GitHub Actions/equivalent exists anywhere in it today —
+every build/push/deploy/test step so far has been run by hand). The
+user explicitly set the order this gets tackled in, rather than having
+it picked up ad hoc:
+
+1. Build + push the platform's images to the current registry (OCIR) —
+   **done**.
+2. Deploy to AWS via Terraform (`infra/terraform/aws`) — **done**.
+3. Validate the deployment via the API test console, co-located on the
+   same instance (closes #24 item 4) — **done**, see #26.
+4. Only then: address the #24 test backlog (unit tests for
+   `claims-gateway`/`tenant-config-svc`, error-path integration cases).
+5. Only then: add the actual CI/CD pipeline.
+
+**Why this order, not CI/CD first:** a pipeline automates whatever
+steps already exist — building it before the manual proof-of-concept
+finishes and before the test backlog is addressed would mean
+automating gaps (zero-coverage services, happy-path-only integration
+cases) rather than fixing them first. The user's own reasoning,
+preserved here rather than re-derived: get the manual deploy+validate
+loop proven end-to-end and the test suite actually worth automating,
+*then* wrap it in a pipeline — not the reverse.
+
+**Not yet decided:** which CI system (GitHub Actions is the likely
+default given the repo's already on GitHub, but not confirmed), what
+the pipeline should actually gate on (presumably the same
+unit+integration+console layers the `verify-changes` skill already
+runs by hand), and whether it builds/pushes images or just runs tests
+(the OCIR push step may stay manual given it's tied to real,
+billable-adjacent cloud deploys, not every commit).
+**How to apply:** do not start CI/CD work before steps 1–4 above are
+actually done — this is an explicit, user-set sequencing constraint,
+not just a suggestion. When picked up, the `verify-changes` skill's own
+three test layers are the natural starting point for what the pipeline
+should run.
+
+## 26. API test console co-located on the deploy instance, proven live against AWS
+
+**Decision:** the separate API test console (REST/gRPC/Kafka testing,
+plus log tailing — a distinct project, never checked into this repo)
+runs as one more container on the same compose network as every
+claim-fraud-platform service, rather than locally on a laptop pointed at
+a cloud instance's public IP. Reasoning: gRPC/Kafka testing needs to
+reach each service directly, and this repo deliberately keeps those
+ports (909x/919x, the broker) unexposed to the public internet (see
+#19/#21's security-group reasoning) — co-locating the console means it
+reaches everything over the private compose network, no new public
+ports and no SSH tunnels needed for the actual test traffic.
+
+**How this stays out of the public repo:** `docker-compose.deploy.console.yml`
+(new) references the console only by image tag
+(`claimfraud/test-console`), pulled from the same private OCIR
+namespace every other service image already uses — same credentials,
+same protection level as the platform's own 7 images. No Dockerfile, no
+source, nothing from that project's own repository ever enters this
+one. A new `console_allowed_cidr` variable (`shared.tfvars`) and one new
+SG/NSG ingress rule per cloud (port 8090) restrict the console's own
+UI/API port the same way `prometheus_allowed_cidr` already restricts
+Prometheus's.
+
+**Proven live against a real AWS deployment, not just locally** (full
+narrative in this session's own memory, not repeated here): direct REST
+TC-01 and the same call through the console's `/api/v1/proxy` both
+matched exactly; a gRPC call through the console's parse/invoke flow
+worked; Kafka streaming worked end-to-end (submitted claim → confirmed
+`"published to kafka"` in `orchestration-service`'s own log → appeared
+live in the console's Kafka panel); and the console's own Docker-based
+log tailing streamed real lines from `orchestration-service`.
+
+**The two "localhost" gotchas, worth remembering generally**: every
+saved/imported request in the console's own collection targeted
+`localhost:<port>`, correct only for local, host-native dev where the
+console and every service share one machine's loopback. On this
+deployment the console is its own container too, so `localhost` inside
+it means only itself — every Target/URL/Brokers field had to be
+repointed at the actual compose service name instead
+(`claims-gateway:8080`, `tenant-config-svc:9094`, `broker:9092`, not
+`19092` which is the host-facing listener). Full mapping table and the
+separate browser secure-context gotcha (`crypto.randomUUID` needs
+HTTPS or literal `localhost` — fixed via SSH tunnel, not a code change)
+are in RUNBOOK.md's Troubleshooting section, not repeated here.
+
+**Docker log tailing needed a real fix, not just config** — and it's
+now done, in two parts:
+1. **In this repo**: `docker-compose.deploy.console.yml` mounts
+   `/var/run/docker.sock:/var/run/docker.sock:ro` and sets
+   `group_add: ["${DOCKER_GID}"]` (the container's own non-root user has
+   no access to the socket otherwise). `DOCKER_GID` is computed fresh at
+   boot (`getent group docker | cut -d: -f3` in each cloud's
+   `cloud-init.yaml.tftpl`'s `runcmd`) rather than hardcoded, since the
+   actual GID isn't guaranteed stable across hosts/distros.
+2. **In the console's own, separate project**: its log-tailing feature
+   needs an actual `docker` CLI binary reachable inside its own
+   container, which its image didn't ship. With the user's explicit
+   approval — read-first, per their standing instruction never to touch
+   that repo unassisted — a change was made there so its image now
+   includes one. Rebuilt and pushed from that project's own build
+   process; nothing about how that project is built is repeated here —
+   see [[api-test-console-confidentiality]].
+
+**Why tracked here specifically:** so a future session porting this
+same co-location pattern to Azure/OCI (both still pending their own
+`terraform apply`) doesn't have to rediscover either the
+`localhost`-vs-compose-service-name gotcha or the two-part Docker
+log-tailing fix from scratch — both apply identically there, since all
+three clouds' `cloud-init.yaml.tftpl`/`compute.tf` already carry the
+same `DOCKER_GID`/console wiring.
+**How to apply:** when Azure/OCI are eventually applied for real, expect
+the same `localhost`-vs-service-name correction to be needed on any
+saved console collection reused there, and confirm the Docker tail
+source works the same way it now does on AWS — don't assume it's
+AWS-specific just because that's where it was first proven.

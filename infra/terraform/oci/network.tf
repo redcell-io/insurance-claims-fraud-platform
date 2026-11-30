@@ -93,6 +93,23 @@ resource "oci_core_network_security_group_security_rule" "prometheus_ingress" {
   }
 }
 
+# The separate API test console, co-located on this same instance — its
+# own port, not one of the platform services' own. Restrict
+# console_allowed_cidr to your own IP; no auth on this UI either.
+resource "oci_core_network_security_group_security_rule" "console_ingress" {
+  network_security_group_id = oci_core_network_security_group.instance.id
+  direction                 = "INGRESS"
+  protocol                  = "6"
+  source                    = var.console_allowed_cidr
+  source_type               = "CIDR_BLOCK"
+  tcp_options {
+    destination_port_range {
+      min = 8090
+      max = 8090
+    }
+  }
+}
+
 # Deliberately no public ingress for the gRPC (909x) or per-service
 # metrics (919x) ports — those are container-to-container only in
 # docker-compose.deploy.yml. Reach them for debugging via an SSH tunnel

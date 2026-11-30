@@ -42,6 +42,7 @@ locals {
     # (`yaml: construct errors: ... cannot construct !!str`).
     "docker-compose.deploy.yml"                      = file("${local.repo_root}/docker-compose.deploy.yml")
     "docker-compose.deploy.images.yml"               = file("${local.repo_root}/docker-compose.deploy.images.yml")
+    "docker-compose.deploy.console.yml"              = file("${local.repo_root}/docker-compose.deploy.console.yml")
     "config/tenants.yaml"                            = file("${local.repo_root}/config/tenants.yaml")
     "config/prometheus.docker.yml"                   = file("${local.repo_root}/config/prometheus.docker.yml")
     "config/dag/acme_insurance/auto/claim.fnol.yaml" = file("${local.repo_root}/config/dag/acme_insurance/auto/claim.fnol.yaml")
@@ -59,6 +60,10 @@ locals {
     # IMAGE_TAG=latest-amd64 scripts/build-and-push-oci.sh` (see that
     # script's own usage comment and DECISIONS.md).
     image_tag = "latest-amd64"
+    # Same reasoning, one architecture-specific tag for the console's own
+    # amd64 image — built and pushed from the console's own, separate
+    # project (never from this repo); see docker-compose.deploy.console.yml.
+    console_image_tag = "latest-amd64"
   })
 }
 
