@@ -54,6 +54,12 @@ variable "prometheus_allowed_cidr" {
   default     = "0.0.0.0/0"
 }
 
+variable "console_allowed_cidr" {
+  type        = string
+  description = "CIDR allowed to reach the separate API test console's port (:8090), co-located on this same instance. No auth on it either — restrict to your own IP, same reasoning as prometheus_allowed_cidr."
+  default     = "0.0.0.0/0"
+}
+
 # --- Shape (defaults are the OCI Always Free Ampere A1 allotment) ---
 
 variable "instance_shape" {

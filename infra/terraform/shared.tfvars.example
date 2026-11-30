@@ -13,6 +13,7 @@ ssh_public_key          = "ssh-rsa AAAA... you@yourmachine"
 ssh_allowed_cidr        = "203.0.113.5/32" # YOUR IP, not 0.0.0.0/0
 rest_allowed_cidr       = "0.0.0.0/0"      # fine public — that's the point of the demo
 prometheus_allowed_cidr = "203.0.113.5/32" # no auth on that UI — keep this one narrow
+console_allowed_cidr    = "203.0.113.5/32" # the separate API test console's own port — also unauthenticated, keep this to your own IP
 display_name_prefix     = "claimfraud" # kept as-is: OCI already has 9 live resources named claimfraud-*; renaming would force their recreation
 
 # Applied to every resource that supports it, across all three clouds —

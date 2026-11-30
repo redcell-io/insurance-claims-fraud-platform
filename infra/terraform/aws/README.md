@@ -89,6 +89,16 @@ curl -s -X POST http://<instance_public_ip>:8080/v1/claims \
   -d '{"claim_id":"clm-aws-1","product":"auto","event_type":"claim.fnol","policy_number":"POL-123456","claimant_name":"Jane Doe","raw_address":"123 Main St, Springfield, IL 62704"}'
 ```
 
+**API test console**: also runs co-located on this instance
+(`docker-compose.deploy.console.yml`, port 8090, DECISIONS.md #26) — its
+own project/image, referenced here only by tag. Browse
+`http://localhost:8090` through an SSH tunnel, not the public IP
+directly — see RUNBOOK.md's Troubleshooting section for why (a browser
+secure-context restriction) and for the full set of gotchas specific to
+testing against this co-located deployment (compose service names
+instead of `localhost` in every saved request, Kafka broker/topic
+fields, Docker log tailing).
+
 ## Tearing down — do this promptly, this is a paid instance
 
 ```bash

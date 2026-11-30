@@ -86,6 +86,23 @@ resource "azurerm_network_security_rule" "prometheus_ingress" {
   network_security_group_name = azurerm_network_security_group.instance.name
 }
 
+# The separate API test console, co-located on this same instance — its
+# own port, not one of the platform services' own. Restrict
+# console_allowed_cidr to your own IP; no auth on this UI either.
+resource "azurerm_network_security_rule" "console_ingress" {
+  name                        = "console-ingress"
+  priority                    = 130
+  direction                   = "Inbound"
+  access                      = "Allow"
+  protocol                    = "Tcp"
+  source_port_range           = "*"
+  destination_port_range      = "8090"
+  source_address_prefix       = var.console_allowed_cidr
+  destination_address_prefix  = "*"
+  resource_group_name         = azurerm_resource_group.this.name
+  network_security_group_name = azurerm_network_security_group.instance.name
+}
+
 # Deliberately no public rule for the gRPC (909x) or per-service metrics
 # (919x) ports — same reasoning as infra/terraform/oci/network.tf: those
 # stay container-internal, reachable via an SSH tunnel for debugging.

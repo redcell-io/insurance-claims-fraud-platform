@@ -36,6 +36,12 @@ variable "prometheus_allowed_cidr" {
   default     = "0.0.0.0/0"
 }
 
+variable "console_allowed_cidr" {
+  type        = string
+  description = "CIDR allowed to reach the separate API test console's port (:8090), co-located on this same instance. No auth on it either — restrict to your own IP, same reasoning as prometheus_allowed_cidr."
+  default     = "0.0.0.0/0"
+}
+
 variable "display_name_prefix" {
   type        = string
   description = "../shared.tfvars sets this to \"claimfraud\" for OCI/Azure (OCI already has 9 live resources named claimfraud-*, renaming would force recreation) — this stack has nothing created yet, so terraform.tfvars overrides it to \"claimsfraud\" here specifically. No default: must come from one of the two tfvars files, not silently fall back to either spelling."

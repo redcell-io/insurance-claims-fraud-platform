@@ -34,6 +34,9 @@ Thumbs.db
 .env
 .env.local
 
+# Claude Code: personal/machine-local permission overrides, not shared project config
+.claude/settings.local.json
+
 # Runtime logs (scripts/start-all.sh writes here; ad hoc *.log files from
 # manually redirecting a service's output land in its own service/ dir)
 logs/

@@ -41,7 +41,11 @@ tracing/Jaeger and Grafana dashboards are still deferred. See
 [DECISIONS.md](DECISIONS.md) for the rest of what's still deferred
 (batch flow, real ONNX/ML inference, and layer 2's own remaining scope:
 Postgres, transactional outbox, Kafka cache invalidation, JSON Schema
-validation, API-key auth).
+validation, API-key auth). A `.claude/skills/verify-changes/` skill now
+formalizes running unit/integration/console tests on a change, and
+surfaced real test-coverage gaps (`claims-gateway`/`tenant-config-svc`
+have zero unit tests, the integration catalog is happy-path only) —
+see [DECISIONS.md](DECISIONS.md) #24 for the tracked backlog.
 
 ## Repo layout
 

@@ -79,6 +79,17 @@ resource "aws_security_group" "instance" {
     cidr_blocks = [var.prometheus_allowed_cidr]
   }
 
+  # The separate API test console, co-located on this same instance —
+  # its own port, not one of the platform services' own. Restrict
+  # console_allowed_cidr to your own IP; no auth on this UI either.
+  ingress {
+    description = "test-console"
+    from_port   = 8090
+    to_port     = 8090
+    protocol    = "tcp"
+    cidr_blocks = [var.console_allowed_cidr]
+  }
+
   # Deliberately no public rule for the gRPC (909x) or per-service
   # metrics (919x) ports — same reasoning as the other two clouds: those
   # stay container-internal, reachable via an SSH tunnel for debugging.
