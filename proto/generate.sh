@@ -25,6 +25,13 @@ else
   PROTOC="protoc"
 fi
 
+# proto/gen/go is gitignored, so it doesn't exist at all on a fresh
+# checkout — protoc doesn't create its own --go_out/--go-grpc_out
+# directory, only writes into one that already exists. Been silently
+# relying on this directory already being present on disk (created
+# once, long ago) until CI's clean checkout exposed it.
+mkdir -p proto/gen/go
+
 "$PROTOC" -I proto \
   --go_out=proto/gen/go --go_opt=paths=source_relative \
   --go-grpc_out=proto/gen/go --go-grpc_opt=paths=source_relative \
