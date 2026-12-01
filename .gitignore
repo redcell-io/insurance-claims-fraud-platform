@@ -45,6 +45,11 @@ Thumbs.db
 # Claude Code: personal/machine-local permission overrides, not shared project config
 .claude/settings.local.json
 
+# scripts/watchdog-check.ps1's local state (first-seen timestamps,
+# prompt-sent markers, per-cloud protect.flag opt-outs) and its log —
+# purely this machine's own bookkeeping, never meant to be shared/committed.
+.watchdog/
+
 # Runtime logs (scripts/start-all.sh writes here; ad hoc *.log files from
 # manually redirecting a service's output land in its own service/ dir)
 logs/
