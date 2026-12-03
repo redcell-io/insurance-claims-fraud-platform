@@ -379,12 +379,29 @@ you without it:**
    there's no bypass-exception fix available here either — DND simply
    needs to be off.
 
-**Not yet set up**: registering this to actually run on a recurring
-schedule (Windows Task Scheduler, "only when user is logged on" — not
-"whether user is logged on or not," since toasts need an interactive
-desktop session). Until that's wired up, run it manually
-(`powershell -ExecutionPolicy Bypass -File .\scripts\watchdog-check.ps1`)
-after a deploy if you want the safety net active for that session.
+**Runs automatically** once registered — `scripts/register-watchdog-task.ps1`
+sets up a Windows Task Scheduler job (run this yourself, once; it's a
+standing system change, same category as the `BurntToast` install) that
+fires once at every logon plus every 15 minutes after that, "only when
+user is logged on" (not "whether user is logged on or not" — toasts
+need an interactive desktop session). `scripts/unregister-watchdog-task.ps1`
+removes it again. Verify it's registered and actually running with:
+```powershell
+Get-ScheduledTask -TaskName "ClaimFraudPlatform-CloudWatchdog" | Get-ScheduledTaskInfo
+```
+`LastTaskResult: 0` means its last run succeeded (an empty
+`.watchdog/watchdog.log` after that is normal, not a bug — the script
+only logs when there's actually something to report, i.e. live
+resources detected or cleared).
+
+Two real bugs worth knowing about if this registration is ever touched
+again: `[TimeSpan]::MaxValue` for "repeat forever" overflows Task
+Scheduler's own XML duration schema and gets rejected outright, so
+`register-watchdog-task.ps1` uses `New-TimeSpan -Days 3650` (10 years,
+functionally indefinite) instead; and a bare `$env:USERNAME` with no
+machine/domain qualifier silently registers with an **empty** `UserId`
+that `Register-ScheduledTask` then rejects — it needs the fully
+qualified `$env:COMPUTERNAME\$env:USERNAME` form for a local account.
 
 ## Troubleshooting
 
