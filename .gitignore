@@ -14,8 +14,16 @@ node_modules/
 frontend/build/
 frontend/dist/
 
-# Generated protobuf code (regenerate via proto/gen scripts, don't commit)
-proto/gen/
+# Generated protobuf Go stubs (regenerate via proto/generate.sh) — but
+# NOT proto/gen/go/go.mod or go.sum, which must stay committed: protoc
+# only ever generates the .pb.go source files, never a module's own
+# go.mod/go.sum, so a fresh checkout has no way to create those itself.
+# go.work lists proto/gen/go as a member module, so without a committed
+# go.mod it can't even be resolved (`cannot load module ... no such
+# file or directory: go.mod`) — found via a clean CI checkout, not
+# previously visible since this directory already existed, by hand, on
+# every dev machine that had ever run proto/generate.sh before.
+proto/gen/go/**/*.pb.go
 
 # Downloaded local tooling (portable protoc, etc.)
 tools/protoc/*
@@ -36,6 +44,11 @@ Thumbs.db
 
 # Claude Code: personal/machine-local permission overrides, not shared project config
 .claude/settings.local.json
+
+# scripts/watchdog-check.ps1's local state (first-seen timestamps,
+# prompt-sent markers, per-cloud protect.flag opt-outs) and its log —
+# purely this machine's own bookkeeping, never meant to be shared/committed.
+.watchdog/
 
 # Runtime logs (scripts/start-all.sh writes here; ad hoc *.log files from
 # manually redirecting a service's output land in its own service/ dir)

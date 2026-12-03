@@ -1,0 +1,112 @@
+name: CI
+
+# Every push and every pull request — this job needs no cloud
+# credentials at all, so it's safe to run unconditionally, including on
+# PRs from forks. It only ever builds and tests what's already in the
+# repo; it never touches AWS/OCI/Azure or the OCIR registry.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+# Least privilege for the token GitHub injects into this workflow —
+# these jobs only ever read the repo (checkout), never write anything
+# back to it.
+permissions:
+  contents: read
+
+# A new push to the same branch/PR cancels whichever run is still in
+# progress for it, instead of letting both finish — avoids burning
+# minutes testing a commit that's already been superseded.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests-go:
+    name: Go unit tests (${{ matrix.module }})
+    runs-on: ubuntu-latest
+    strategy:
+      # Keep testing every module even if one fails, so a single
+      # broken module doesn't hide failures in the others.
+      fail-fast: false
+      matrix:
+        # Every go.work member except proto/gen/go itself (generated
+        # code, regenerated below — see proto/generate.sh).
+        module:
+          - pkg/telemetry
+          - services/claims-gateway
+          - services/model-service
+          - services/orchestration-service
+          - services/tenant-config-svc
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          # Pinned to match go.work's own declared version — see
+          # [[go-toolchain-gopls-mismatch-gotcha]]: go build/test mask a
+          # mismatch via GOTOOLCHAIN=auto, but being explicit here means
+          # CI runs the same version this repo actually declares.
+          go-version: "1.25"
+
+      - name: Install protoc + Go plugins
+        run: |
+          sudo apt-get update && sudo apt-get install -y protobuf-compiler
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Generate protobuf stubs
+        # proto/gen/go is gitignored (DECISIONS.md #19) — every Go
+        # module needs it regenerated before it can even compile.
+        # generate.sh already falls back to resolving `protoc` from
+        # PATH when the Windows-only portable binary isn't present,
+        # which is exactly this runner's situation.
+        run: proto/generate.sh
+
+      - name: go vet
+        working-directory: ${{ matrix.module }}
+        run: go vet ./...
+
+      - name: go test
+        working-directory: ${{ matrix.module }}
+        # Go workspace mode resolves go.work by searching upward from
+        # the working directory, so this still sees every other
+        # module correctly even run from one module's own subdirectory
+        # — same as RUNBOOK.md's own documented per-module pattern.
+        # NOTE: claims-gateway and tenant-config-svc currently have no
+        # _test.go files at all — `go test` reports "no test files"
+        # for them, which is a real, honest coverage gap (DECISIONS.md
+        # #24), not a bug in this workflow.
+        run: go test ./... -v
+
+  unit-tests-java:
+    name: Java unit tests (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - address-normalization-svc
+          - claimant-id-hashing-svc
+          - policy-lookup-svc
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          # Matches [[java25-toolchain]] — Temurin 25, same distribution
+          # already set up locally via JAVA_HOME/toolchains.xml.
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: mvn test
+        working-directory: services/${{ matrix.service }}
+        # No separate proto-generation step needed here — each
+        # service's own protobuf-maven-plugin generates its Java stubs
+        # automatically during this build, directly from the committed
+        # proto/*.proto sources (proto/generate.sh's own header comment
+        # documents this split explicitly).
+        run: mvn -q -B test

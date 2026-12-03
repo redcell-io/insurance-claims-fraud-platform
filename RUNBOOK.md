@@ -331,6 +331,78 @@ request-completed), ~2.5x the DAG's `claimant_id_hash` node timeout
 root-caused further or fixed; `docker compose ... restart` is the
 reliable workaround for now.
 
+## 8. Local cloud-deploy watchdog (Windows only)
+
+A standing problem across every cloud deploy this repo has done: a
+real, paid instance left running after testing wraps up, forgotten
+about for hours. `scripts/watchdog-check.ps1` is a local, Windows-only
+safety net for exactly that — **it never runs in CI/CD and is never
+tied to any specific deploy; it just periodically checks whether any
+of OCI/Azure/AWS still have live Terraform-managed resources at all.**
+
+**What it does, each time it runs:**
+- Nothing live, nothing previously tracked → does nothing, logs
+  nothing.
+- Newly detected live → starts a clock (`.watchdog/<cloud>/first_seen.txt`,
+  gitignored, local-only).
+- Live for ≥60 minutes → sends a Windows toast notification and marks
+  that a prompt went out.
+- Live for ≥90 minutes with no acknowledgment since that prompt → sends
+  a final toast and runs `terraform destroy -auto-approve` for that
+  cloud, reusing whatever credentials are already configured on the
+  machine (no new credentials are created or stored for this).
+- A `.watchdog/<cloud>/protect.flag` file (create it yourself, an empty
+  file is enough) opts that cloud out of all of the above entirely —
+  useful for a deployment you deliberately want to leave running.
+
+**To keep something running past the 60-minute prompt**, run
+`./scripts/watchdog-keep-alive.ps1 <aws|oci|azure>` — resets the clock
+for another full cycle instead of letting it reach 90 minutes.
+
+**One-time setup required — this script will silently fail to notify
+you without it:**
+1. `Install-Module -Name BurntToast -Scope CurrentUser -Force`, run by
+   you in your own PowerShell terminal (not something to script/automate
+   — installing packages is a step you run yourself). The script's own
+   native-WinRT toast attempt (no extra module) was tried first and
+   **does not reliably work** — the API call succeeds with no error,
+   but nothing actually displays, because plain `powershell.exe` has no
+   properly registered app identity for Windows to deliver a toast
+   under. `BurntToast` handles that registration correctly; there's no
+   simpler dependency-free alternative that was found to actually work.
+2. **Keep Windows' Do Not Disturb (Focus Assist) turned off** on
+   whatever machine runs this. Confirmed by hand: DND silently swallows
+   these toast notifications with zero error and zero trace in the
+   script's own log — a quiet log is not proof a notification reached
+   you. Also confirmed: "PowerShell" does not appear as an option in
+   Focus Assist's own priority-apps allowlist on this machine, so
+   there's no bypass-exception fix available here either — DND simply
+   needs to be off.
+
+**Runs automatically** once registered — `scripts/register-watchdog-task.ps1`
+sets up a Windows Task Scheduler job (run this yourself, once; it's a
+standing system change, same category as the `BurntToast` install) that
+fires once at every logon plus every 15 minutes after that, "only when
+user is logged on" (not "whether user is logged on or not" — toasts
+need an interactive desktop session). `scripts/unregister-watchdog-task.ps1`
+removes it again. Verify it's registered and actually running with:
+```powershell
+Get-ScheduledTask -TaskName "ClaimFraudPlatform-CloudWatchdog" | Get-ScheduledTaskInfo
+```
+`LastTaskResult: 0` means its last run succeeded (an empty
+`.watchdog/watchdog.log` after that is normal, not a bug — the script
+only logs when there's actually something to report, i.e. live
+resources detected or cleared).
+
+Two real bugs worth knowing about if this registration is ever touched
+again: `[TimeSpan]::MaxValue` for "repeat forever" overflows Task
+Scheduler's own XML duration schema and gets rejected outright, so
+`register-watchdog-task.ps1` uses `New-TimeSpan -Days 3650` (10 years,
+functionally indefinite) instead; and a bare `$env:USERNAME` with no
+machine/domain qualifier silently registers with an **empty** `UserId`
+that `Register-ScheduledTask` then rejects — it needs the fully
+qualified `$env:COMPUTERNAME\$env:USERNAME` form for a local account.
+
 ## Troubleshooting
 
 - **VS Code "Go to Definition" doesn't work / gopls errors like `go.work
