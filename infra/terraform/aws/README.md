@@ -6,14 +6,28 @@ claim-fraud-platform deploy stack on it — a third path alongside
 `infra/terraform/azure/` (built, access currently unavailable). See
 DECISIONS.md's entry on this for the full rationale.
 
+**Split into three environments** (`dev`/`staging`/`prod`,
+`environments/{dev,staging,prod}/`), each a thin root module calling
+the shared `infra/terraform/modules/aws-single-instance/` module with
+its own `display_name_prefix` and S3 state key — see DECISIONS.md for
+why. All three are identically shaped today (same instance type, same
+everything except naming/state); that's deliberate for this first pass,
+not an oversight.
+
+**All three stay ephemeral** — the automated `.github/workflows/deploy.yml`
+pipeline applies, smoke-tests, and destroys within a single run, every
+time, for every environment including `prod`. "Prod" here means "the
+most-gated environment" (strictest approval requirement), not a
+persistent, continuously-running service.
+
 **This is a real, paid instance — not free-tier.** `t2.micro`/
 `t3.micro` (the free-tier-eligible sizes) only have 1GB RAM, the same
 resource-starvation risk already rejected for GCP's e2-micro at the
 very start of this effort (the full stack measures ~800MB+ RSS at idle
 alone). `t3.medium` is a deliberate tradeoff: a small, real cost in
 exchange for actually fitting. **Verify it works, then tear it down
-immediately** with `scripts/teardown-cloud.sh aws` — that's the real
-cost-control mechanism here, not an afterthought.
+immediately** with `scripts/teardown-cloud.sh aws <dev|staging|prod>` —
+that's the real cost-control mechanism here, not an afterthought.
 
 Scope is deliberately narrow, same as the other two clouds: this
 provisions **networking + the VM only**. The application layer is
@@ -45,24 +59,49 @@ Container Registry, no second build pipeline.
    ```
    Verify with `aws sts get-caller-identity --profile claimfraud` —
    confirm the ARN shows `claimsfraud-terraform`, not whichever user
-   created it.
-2. **The same SSH keypair and OCIR credentials already set up for
+   created it. This same profile also needs permission to read/write
+   the state bucket and lock table from step 2 below — `AmazonEC2FullAccess`
+   alone won't cover S3/DynamoDB; attach `AmazonS3FullAccess` and
+   `AmazonDynamoDBFullAccess` too, or a tighter custom policy scoped to
+   just the `claimfraud-tfstate-*` bucket/table if you want to be more
+   precise.
+2. **Bootstrap the remote state backend — once, ever, by hand, never by
+   CI:**
+   ```bash
+   cd infra/terraform/aws/bootstrap
+   cp terraform.tfvars.example terraform.tfvars
+   terraform init
+   terraform apply -var-file=terraform.tfvars
+   terraform output state_bucket_name   # paste into ../backend.hcl below
+   terraform output lock_table_name
+   cd ..
+   cp backend.hcl.example backend.hcl   # gitignored — fill in the two values above
+   ```
+   This creates one S3 bucket (versioned, encrypted, public access
+   blocked) and one DynamoDB table, shared across all three
+   environments — only each environment's own state *key* differs. See
+   `bootstrap/main.tf`'s own comment for why remote state matters even
+   though every environment is torn down at the end of every run.
+3. **The same SSH keypair and OCIR credentials already set up for
    `infra/terraform/oci`/`azure`** — all live in `../shared.tfvars`, not
    duplicated here.
-3. **The x86_64 image set already pushed to OCIR** (see "Usage" below)
+4. **The x86_64 image set already pushed to OCIR** (see "Usage" below)
    — AWS pulls `:latest-amd64`, a different tag than the other two
    clouds' `:latest` (arm64).
-4. **`terraform`** (already on `PATH` in this repo).
+5. **`terraform`** (already on `PATH` in this repo).
 
 ## Usage
 
+Pick an environment (`dev`, `staging`, or `prod` — all identically
+shaped today):
+
 ```bash
-cd infra/terraform/aws
-cp ../shared.tfvars.example ../shared.tfvars   # if you haven't already — shared across clouds
-cp terraform.tfvars.example terraform.tfvars   # AWS-specific values; gitignored
-terraform init
-terraform plan -var-file=../shared.tfvars -var-file=terraform.tfvars    # review before applying — this creates real, BILLABLE resources
-terraform apply -var-file=../shared.tfvars -var-file=terraform.tfvars
+cd infra/terraform/aws/environments/dev
+cp ../../../shared.tfvars.example ../../../shared.tfvars   # if you haven't already — shared across clouds
+cp terraform.tfvars.example terraform.tfvars                # this environment's own values; gitignored
+terraform init -backend-config=../../backend.hcl
+terraform plan -var-file=../../../shared.tfvars -var-file=terraform.tfvars    # review before applying — this creates real, BILLABLE resources
+terraform apply -var-file=../../../shared.tfvars -var-file=terraform.tfvars
 ```
 
 If the x86_64 image set isn't on OCIR yet, build and push it first, from
@@ -102,19 +141,26 @@ fields, Docker log tailing).
 ## Tearing down — do this promptly, this is a paid instance
 
 ```bash
-scripts/teardown-cloud.sh aws
+scripts/teardown-cloud.sh aws dev   # or staging / prod
 ```
-(or directly: `terraform destroy -var-file=../shared.tfvars
--var-file=terraform.tfvars`, from this directory). Either way, confirm
-afterward with `terraform state list` — should be empty.
+(or directly: `terraform destroy -var-file=../../../shared.tfvars
+-var-file=terraform.tfvars`, from inside that environment's own
+directory — the backend must already be initialized first, same as
+"Usage" above). Either way, confirm afterward with `terraform state
+list` — should be empty. The automated `deploy.yml` pipeline does this
+itself at the end of every run regardless of outcome — see that
+workflow's own comments.
 
 ## What's deliberately not here (demo-grade, same framing as the other two clouds)
 
+- **No per-environment infrastructure differentiation beyond naming and
+  state** — `dev`/`staging`/`prod` are identically shaped (same
+  instance type, same everything) in this first version. Sizing them
+  differently (e.g. a bigger instance for `staging`/`prod`) is a
+  natural, small follow-up once this skeleton exists, not bundled in
+  here.
 - **No TLS, no domain** — the REST API and Prometheus UI are plain HTTP
   on a bare public IP.
-- **No remote Terraform state** — `terraform.tfstate` is local and
-  gitignored. Fine solo; would need an S3 backend if more than one
-  machine ever applies this.
 - **No Elastic IP** — `associate_public_ip_address = true` on the
   instance is sufficient and avoids the idle-EIP-cost risk a forgotten
   Elastic IP would introduce for something meant to be short-lived.
@@ -127,4 +173,8 @@ afterward with `terraform state list` — should be empty.
   READMEs document: a claim submitted seconds after boot can hit
   `DeadlineExceeded` while the Java services are still starting. Give it
   a minute.
-- **No CI** — `scripts/build-and-push-oci.sh` is run by hand.
+- **No GitHub OIDC AWS role federation** — the CI pipeline authenticates
+  with static IAM user access keys stored as GitHub Secrets, not
+  short-lived OIDC-issued credentials. A genuine production-grade
+  improvement, deliberately deferred as "demo-grade, not
+  production-hardened" for this first version.

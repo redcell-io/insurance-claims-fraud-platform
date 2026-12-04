@@ -29,7 +29,14 @@ locals {
   # via cloud-init write_files, not a git clone, so no repo credentials
   # ever need to exist on the VM). cloud-init.yaml.tftpl itself is
   # copied verbatim from the OCI directory.
-  repo_root = "${path.module}/../../.."
+  #
+  # One more "../" than this module's pre-dev/staging/prod-split
+  # ancestor (infra/terraform/aws/compute.tf) needed — this module now
+  # lives one directory level deeper
+  # (infra/terraform/modules/aws-single-instance/, not
+  # infra/terraform/aws/), so path.module needs an extra hop to reach
+  # the repo root.
+  repo_root = "${path.module}/../../../.."
 
   deploy_files = {
     # file(), not just the path string — a real bug found live on a
@@ -70,7 +77,7 @@ locals {
 # AWS has no OCI/Azure-style "pass a key directly as instance metadata"
 # mechanism — confirmed via a dedicated validation pass. A key pair
 # resource is the only native path; var.ssh_public_key is already a
-# string (from ../shared.tfvars), no file needed.
+# string (from ../../../shared.tfvars), no file needed.
 resource "aws_key_pair" "this" {
   key_name   = "${var.display_name_prefix}-key"
   public_key = var.ssh_public_key
