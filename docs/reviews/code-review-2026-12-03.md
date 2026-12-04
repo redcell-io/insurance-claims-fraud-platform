@@ -1,5 +1,7 @@
 # Code Review — 2026-12-03
 
+> **Status:** findings 1–4 fixed in [#3](https://github.com/redcell-io/insurance-claims-fraud-platform/pull/3). Findings 5–7 open. Line numbers reflect the code as of this review and may have drifted.
+
 Read-only code-quality review of the claim-fraud-platform monorepo, run with the `code-improver` agent.
 
 **Scope:** Java service source under `services/*-svc/src/main/java` (and tests), Go source under `services/*/cmd`, `services/*/internal` and `pkg/telemetry`, `.github/workflows/ci.yml`, and the AWS Terraform module, environments and bootstrap. Generated protobuf stubs, `target/` and vendored binaries were skipped.
