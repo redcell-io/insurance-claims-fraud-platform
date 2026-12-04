@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"time"
 
 	"claimfraud/pkg/telemetry"
 	"claimfraud/services/claims-gateway/internal/client"
@@ -42,8 +43,20 @@ func main() {
 	mux.HandleFunc("/healthz", handler.Healthz)
 	mux.Handle("/metrics", telemetry.MetricsHandler())
 
+	// Explicit timeouts instead of http.ListenAndServe's zero-value server,
+	// which has none — a slow client could otherwise hold a connection open
+	// indefinitely (Slowloris) on the platform's one public listener.
+	srv := &http.Server{
+		Addr:              httpAddr,
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      handler.MaxRequestDuration + 2*time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
 	logger.Info("claims-gateway starting", "http_addr", httpAddr, "orchestration_addr", orchestrationAddr, "tenant_config_addr", tenantConfigAddr)
-	if err := http.ListenAndServe(httpAddr, mux); err != nil {
+	if err := srv.ListenAndServe(); err != nil {
 		log.Fatalf("claims-gateway server failed: %v", err)
 	}
 }

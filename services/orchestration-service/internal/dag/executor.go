@@ -188,10 +188,12 @@ func (e *Executor) Run(ctx context.Context, tenantID, correlationID string, clai
 				return e.Model.Score(ctx, correlationID, features)
 			})
 			if err != nil {
-				if !nodeFailureHandled(logger, node, err) {
-					return nil, err
-				}
-				continue
+				// No fallback score exists, so model_score always fails the
+				// run regardless of on_failure — going through
+				// nodeFailureHandled here would log "continuing" for
+				// skip/degrade right before the run aborts anyway.
+				logger.Error("dag node failed, no fallback score", "node", node.ID, "on_failure", node.EffectiveOnFailure(), "error", err)
+				return nil, fmt.Errorf("dag: %s failed (no fallback score, on_failure=%s ignored): %w", node.ID, node.EffectiveOnFailure(), err)
 			}
 			scoreResp = resp
 		default:

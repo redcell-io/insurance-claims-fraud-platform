@@ -3,6 +3,7 @@ package dag
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -191,6 +192,38 @@ func TestExecutorRunModelScoreFailureFailsFastByDefault(t *testing.T) {
 	_, err := e.Run(context.Background(), "acme_insurance", "corr-3", claim)
 	if err == nil {
 		t.Fatal("Run() error = nil, want non-nil (model_score has no on_failure override, defaults to fail_fast)")
+	}
+}
+
+// model_score has no fallback score, so skip/degrade must still fail the
+// run, with an error that says why rather than a generic "no result".
+func TestExecutorRunModelScoreFailureFailsEvenWithSkipOrDegrade(t *testing.T) {
+	for _, policy := range []string{OnFailureSkip, OnFailureDegrade} {
+		t.Run(policy, func(t *testing.T) {
+			cfg := testConfig()
+			nodeByID(t, cfg, "model_score").OnFailure = policy
+			publisher := successfulPublisher()
+			e := &Executor{
+				Loader:         &fakeConfigLoader{cfg: cfg},
+				AddressNorm:    &fakeAddressNorm{resp: &addressnormv1.NormalizeResponse{NormalizedAddress: "x"}},
+				ClaimantIDHash: successfulClaimantIDHash(),
+				PolicyLookup:   successfulPolicyLookup(),
+				Model:          &fakeScorer{err: errors.New("model-service unavailable")},
+				Publisher:      publisher,
+			}
+			claim := &claimsv1.ClaimEvent{ClaimId: "clm-1", Product: "auto", EventType: "claim.fnol"}
+
+			_, err := e.Run(context.Background(), "acme_insurance", "corr-3b", claim)
+			if err == nil {
+				t.Fatalf("Run() error = nil, want non-nil (model_score has no fallback score, on_failure=%s can't apply)", policy)
+			}
+			if !strings.Contains(err.Error(), "no fallback score") {
+				t.Errorf("Run() error = %q, want it to mention %q", err, "no fallback score")
+			}
+			if publisher.called {
+				t.Error("Publisher was called, want no publish when model_score fails")
+			}
+		})
 	}
 }
 
