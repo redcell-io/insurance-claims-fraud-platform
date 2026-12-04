@@ -30,6 +30,16 @@ const (
 	tenantConfigTimeout  = 2 * time.Second
 )
 
+// MaxRequestDuration is the longest SubmitClaim can legitimately take
+// (tenant resolution then orchestration, back to back). main uses it to
+// size the HTTP server's WriteTimeout so the server never cuts off a
+// request the handler would still have answered.
+const MaxRequestDuration = tenantConfigTimeout + orchestrationTimeout
+
+// maxClaimBodyBytes caps a claim submission's request body. A claim
+// payload is a handful of short string fields; 64 KiB is generous.
+const maxClaimBodyBytes = 64 * 1024
+
 // ClaimsHandler handles the claim-submission REST endpoint and forwards
 // to Orchestration over gRPC.
 type ClaimsHandler struct {
@@ -70,9 +80,14 @@ func (h *ClaimsHandler) SubmitClaim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Cap the body before decoding — this is the platform's one public
+	// endpoint, and an unbounded body is a cheap memory-exhaustion vector.
+	r.Body = http.MaxBytesReader(w, r.Body, maxClaimBodyBytes)
 	var req claimRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		// Decode detail goes to the log, not the client.
+		h.log(r.Context()).Warn("invalid claim request body", "error", err)
+		writeError(w, http.StatusBadRequest, "invalid or oversized request body")
 		return
 	}
 	if req.ClaimID == "" || req.Product == "" || req.EventType == "" {
