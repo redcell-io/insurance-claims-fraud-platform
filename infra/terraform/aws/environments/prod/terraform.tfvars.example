@@ -1,0 +1,7 @@
+# AWS-and-this-environment-specific values — copy to terraform.tfvars
+# (gitignored) and fill in. Shared-across-every-cloud values (SSH key,
+# OCIR credentials, common_tags) come from ../../../shared.tfvars
+# instead — see that file's own .example.
+
+aws_profile          = "claimfraud" # named AWS CLI profile — see ../../README.md "Prerequisites"
+display_name_prefix  = "claimsfraud-prod" # distinct per environment so dev/staging/prod resource names never collide

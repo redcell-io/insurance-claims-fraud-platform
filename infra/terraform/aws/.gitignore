@@ -1,5 +1,12 @@
 .terraform/
+.terraform.lock.hcl
 terraform.tfstate
 terraform.tfstate.backup
 terraform.tfvars
 *.auto.tfvars
+
+# The real bucket/dynamodb_table names (from bootstrap/'s output) —
+# never committed, same reasoning as never committing real account
+# identifiers anywhere else in this repo. See backend.hcl.example and
+# environments/dev/backend.tf's own comment for the full explanation.
+backend.hcl
