@@ -1,0 +1,1 @@
+aws_profile = "claimfraud" # named AWS CLI profile — see ../README.md "Prerequisites"
