@@ -1,0 +1,9 @@
+# Copy to backend.hcl (gitignored) and fill in with bootstrap/'s own
+# output (`terraform output state_bucket_name` / `lock_table_name`)
+# after running it once. Shared by all three environments — only each
+# environment's own backend.tf's `key` differs.
+#
+# Usage, from inside any environments/<dev|staging|prod>/ directory:
+#   terraform init -backend-config=../../backend.hcl
+bucket         = "claimfraud-tfstate-xxxxxxxx"
+dynamodb_table = "claimfraud-tfstate-lock"
