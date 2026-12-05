@@ -1,6 +1,6 @@
 output "state_bucket_name" {
   value       = aws_s3_bucket.tfstate.bucket
-  description = "Paste this into ../backend.hcl (and the GitHub Secret AWS_TF_STATE_BUCKET used by .github/workflows/deploy.yml) as the 'bucket' value."
+  description = "Paste this into ../backend.hcl (and the GitHub Secret AWS_TF_STATE_BUCKET for the planned .github/workflows/deploy.yml) as the 'bucket' value."
 }
 
 output "lock_table_name" {
