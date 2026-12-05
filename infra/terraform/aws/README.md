@@ -14,11 +14,14 @@ why. All three are identically shaped today (same instance type, same
 everything except naming/state); that's deliberate for this first pass,
 not an oversight.
 
-**All three stay ephemeral** — the automated `.github/workflows/deploy.yml`
-pipeline applies, smoke-tests, and destroys within a single run, every
-time, for every environment including `prod`. "Prod" here means "the
-most-gated environment" (strictest approval requirement), not a
-persistent, continuously-running service.
+**All three are meant to stay ephemeral**, `prod` included: apply,
+verify, destroy. "Prod" here means "the most-gated environment"
+(strictest approval requirement, once a pipeline enforces one), not a
+persistent, continuously-running service. **Today teardown is manual**
+(see "Tearing down" below). A `.github/workflows/deploy.yml` pipeline
+that applies, smoke-tests and destroys within a single run is planned
+(DECISIONS.md #25) but not built yet. The only workflow that exists,
+`ci.yml`, runs unit tests and never touches cloud resources.
 
 **This is a real, paid instance — not free-tier.** `t2.micro`/
 `t3.micro` (the free-tier-eligible sizes) only have 1GB RAM, the same
@@ -81,7 +84,7 @@ Container Registry, no second build pipeline.
    blocked) and one DynamoDB table, shared across all three
    environments — only each environment's own state *key* differs. See
    `bootstrap/main.tf`'s own comment for why remote state matters even
-   though every environment is torn down at the end of every run.
+   though every environment is torn down after each use.
 3. **The same SSH keypair and OCIR credentials already set up for
    `infra/terraform/oci`/`azure`** — all live in `../shared.tfvars`, not
    duplicated here.
@@ -147,9 +150,11 @@ scripts/teardown-cloud.sh aws dev   # or staging / prod
 -var-file=terraform.tfvars`, from inside that environment's own
 directory — the backend must already be initialized first, same as
 "Usage" above). Either way, confirm afterward with `terraform state
-list` — should be empty. The automated `deploy.yml` pipeline does this
-itself at the end of every run regardless of outcome — see that
-workflow's own comments.
+list` — should be empty. Nothing tears this down automatically yet:
+the planned `deploy.yml` pipeline (DECISIONS.md #25) will destroy at
+the end of every run, but until it exists, teardown is on you. The
+local cloud-deploy watchdog (`scripts/register-watchdog-task.ps1`) is
+a backstop only, and it's disabled by default.
 
 ## What's deliberately not here (demo-grade, same framing as the other two clouds)
 
@@ -173,8 +178,8 @@ workflow's own comments.
   READMEs document: a claim submitted seconds after boot can hit
   `DeadlineExceeded` while the Java services are still starting. Give it
   a minute.
-- **No GitHub OIDC AWS role federation** — the CI pipeline authenticates
-  with static IAM user access keys stored as GitHub Secrets, not
-  short-lived OIDC-issued credentials. A genuine production-grade
+- **No GitHub OIDC AWS role federation** — the planned deploy pipeline
+  is designed to authenticate with static IAM user access keys stored
+  as GitHub Secrets, not short-lived OIDC-issued credentials. A genuine production-grade
   improvement, deliberately deferred as "demo-grade, not
   production-hardened" for this first version.

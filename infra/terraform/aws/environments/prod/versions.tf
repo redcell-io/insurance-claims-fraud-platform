@@ -16,9 +16,9 @@ terraform {
 # rather than whatever broader personal/admin credentials the default
 # profile holds. `aws_profile` has no default — it must be set
 # explicitly in terraform.tfvars, so this can never silently fall back
-# to the default profile. In CI, the same profile name is populated
+# to the default profile. In CI (once built), the same profile name is populated
 # from GitHub Secrets rather than an interactively-run `aws configure`
-# — see .github/workflows/deploy.yml.
+# — see the planned .github/workflows/deploy.yml (DECISIONS.md #25).
 provider "aws" {
   region  = var.aws_region
   profile = var.aws_profile
