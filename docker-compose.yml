@@ -1,8 +1,7 @@
 # Local dev environment for the claim-fraud-platform walking skeleton.
 #
-# Kafka broker (Redpanda — Kafka-API compatible, same choice as the
-# separate API test console project) is the only
-# piece wired up so far. The seven claim-fraud-platform services
+# Kafka broker (Redpanda — Kafka-API compatible, a single lightweight
+# binary for local dev) is the only piece wired up so far. The seven claim-fraud-platform services
 # themselves still run directly via `go run` / `mvn spring-boot:run`
 # (see RUNBOOK.md), not as containers — this file exists purely to
 # give Orchestration's real kafka-publisher (DECISIONS.md #15) and the
@@ -10,11 +9,8 @@
 #
 # Host port 19092, not Kafka's conventional 9092: address-normalization-svc
 # already owns :9092 for its own gRPC server (see RUNBOOK.md's port
-# table), and the API test console's own setup also
-# claims :9092 for its own Redpanda broker — 19092 avoids colliding
-# with either. Same lesson as the test console's dev-proxy
-# hardcoding :8080 and silently breaking against this repo's non-default
-# ports (see that repo's (console docs)): don't default to the
+# table), and other local tooling commonly claims :9092 too — 19092
+# avoids colliding with any of it. General lesson: don't default to the
 # port everything else defaults to.
 #
 # Usage: docker compose up -d

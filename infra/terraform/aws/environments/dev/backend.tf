@@ -8,8 +8,8 @@
 #
 # ../../backend.hcl is gitignored (see ../../.gitignore) — same reasoning
 # as not committing real account identifiers anywhere else in this repo.
-# ../../backend.hcl.example shows the format. In CI, the same two values
-# come from GitHub Secrets instead (see .github/workflows/deploy.yml).
+# ../../backend.hcl.example shows the format. In CI (once built), the same two values
+# come from GitHub Secrets instead (see the planned .github/workflows/deploy.yml, DECISIONS.md #25).
 #
 # `key` is the one thing that's genuinely safe to commit and SHOULD be
 # hardcoded per environment, not passed in — putting it directly in each

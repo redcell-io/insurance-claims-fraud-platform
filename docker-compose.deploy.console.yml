@@ -28,10 +28,9 @@ services:
       - "8090:8090"
     restart: unless-stopped
     networks: [claimfraud]
-    # Gives the console's own Docker-based log-tail source a way to talk
-    # to the Docker daemon running on this same host, to query sibling
-    # containers (claimfraud-deploy-*). Read-only — only needs to list/
-    # inspect/stream logs, never create or stop containers.
+    # Lets the console show sibling containers' logs
+    # (claimfraud-deploy-*). Read-only — it only lists and streams logs,
+    # never creates or stops containers.
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     # The container runs as a non-root user with no inherent access to

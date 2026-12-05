@@ -227,8 +227,8 @@ To confirm a scored claim actually reached the broker, either consume
 consume claims.realtime --brokers localhost:9092 --offset start`, run
 *inside* the container — the broker's advertised listener is
 `localhost:19092`, which only resolves correctly from the host, not from
-inside its own container) or via the test console's Kafka panel
-(`localhost:19092`, `claims.realtime`, Avro decode off — see
+inside its own container) or via the API test console or any Kafka
+consumer (`localhost:19092`, `claims.realtime`, plain JSON — see
 [docs/manual-test-cases.md](docs/manual-test-cases.md) TC-10).
 
 `GET http://localhost:8080/healthz` is also available on the gateway.
@@ -520,17 +520,12 @@ qualified `$env:COMPUTERNAME\$env:USERNAME` form for a local account.
   `infra/terraform/azure/README.md`'s "Prerequisites" for the full
   writeup.
 
-- **The co-located API test console's UI loads a blank white page when
-  browsed at a cloud instance's public IP** (e.g.
-  `http://<instance-ip>:8090`), even though `curl`-ing the same URL
-  returns a normal `200` with real HTML/JS/CSS (confirmed via
-  `curl -sI`/`curl -s` against the page and its assets — not a
-  networking or deploy problem). Opening the browser's DevTools Console
-  shows `TypeError: a browser crypto API is not a function`. **Root cause**:
-  browsers only expose `a browser crypto API` in a *secure context* —
-  HTTPS, or the literal hostname `localhost`/`127.0.0.1` — never plain
-  HTTP to a public IP. The console's frontend calls it on load and
-  crashes before rendering anything.
+- **The co-located API test console's UI loads a blank page when browsed
+  at a cloud instance's public IP** (e.g. `http://<instance-ip>:8090`),
+  even though `curl` gets a normal `200` — not a networking or deploy
+  problem. **Root cause**: the UI needs a browser *secure context* —
+  HTTPS, or the literal hostname `localhost`/`127.0.0.1` — and plain HTTP
+  to a public IP isn't one.
 
   **Fix — SSH-tunnel the port so the browser sees `localhost` instead of
   the public IP:**
@@ -548,14 +543,12 @@ qualified `$env:COMPUTERNAME\$env:USERNAME` form for a local account.
   whatever key SSH would otherwise try by default) or the connection
   fails with `Permission denied (publickey)` before this even comes up.
   Unrelated endpoints on the same instance (Prometheus, `claims-gateway`'s
-  REST API hit with the right HTTP method) aren't affected — this is
-  specific to this one frontend calling this one browser API.
+  REST API hit with the right HTTP method) aren't affected.
 
-- **The co-located API test console's saved/imported requests all fail
-  on this cloud deployment** — gRPC calls show `dialing target: context
-  deadline exceeded`, REST calls show `dial tcp [::1]:8080: connect:
-  connection refused`, and the Kafka panel shows `client has run out of
-  available brokers to talk to`. **Root cause**: these saved requests
+- **The co-located API test console's saved requests all fail on this
+  cloud deployment** — gRPC calls time out, and REST and Kafka calls get
+  connection refused or "no brokers available" errors. **Root cause**:
+  these saved requests
   target `localhost:<port>` for every service, which is only correct in
   local, host-native dev — where the console and every
   claim-fraud-platform service are all plain processes sharing one
@@ -567,8 +560,8 @@ qualified `$env:COMPUTERNAME\$env:USERNAME` form for a local account.
   any sibling service.
 
   **Fix — replace `localhost` with each service's compose service name**
-  (same names/ports as `docker-compose.deploy.yml`) in every
-  Target/URL/Brokers field before invoking:
+  (same names/ports as `docker-compose.deploy.yml`) in every target
+  address before sending:
 
   | Field was... | Change to |
   |---|---|
@@ -579,45 +572,25 @@ qualified `$env:COMPUTERNAME\$env:USERNAME` form for a local account.
   | `localhost:9094` (TenantConfig gRPC) | `tenant-config-svc:9094` |
   | `localhost:9095` (ClaimantIdHashing gRPC) | `claimant-id-hashing-svc:9095` |
   | `localhost:9096` (PolicyLookup gRPC) | `policy-lookup-svc:9096` |
-  | Kafka **Brokers**: `localhost:9092` or `localhost:19092` | `broker:9092` — the container-internal listener; `19092` is the *host*-facing one, irrelevant here since the console isn't on the host |
+  | Kafka brokers: `localhost:9092` or `localhost:19092` | `broker:9092` — the container-internal listener; `19092` is the *host*-facing one, irrelevant here since the console isn't on the host |
 
-  Also set the Kafka panel's **Topics** field to the real topic name,
-  `claims.realtime` (DECISIONS.md #15) — any placeholder value left over
-  from the UI's own default won't match anything actually being
-  published. **Click Connect before submitting a claim, not after** —
-  the consumer only picks up messages from the topic's latest offset
-  going forward, so a claim submitted before connecting never appears.
-  A plain hostname typo (e.g. `brokert:9092`) produces the same class of
+  Use the real topic name, `claims.realtime` (DECISIONS.md #15), and
+  **start consuming before submitting a claim, not after** — the consumer
+  only picks up messages from the topic's latest offset going forward. A
+  plain hostname typo (e.g. `brokert:9092`) produces the same class of
   DNS-resolution error — double-check spelling before assuming the
-  network/listener setup itself is wrong.
+  network setup itself is wrong.
 
-- **The console's Docker log-tailing source fails immediately** with
-  `exec: "docker": executable file not found in $PATH` (both on "list
-  containers" and on actually starting a tail), on this cloud
-  deployment. **Fixed — two separate gaps, both resolved:**
-  1. The console's own container had no access to the host's Docker
-     socket at all. Fixed in this repo:
-     `docker-compose.deploy.console.yml` mounts
-     `/var/run/docker.sock:/var/run/docker.sock:ro` and sets
-     `group_add: ["${DOCKER_GID}"]` — the container's non-root user has
-     no access to the socket from the mount alone, since it isn't a
-     member of the host's `docker` group by default. `DOCKER_GID` is
-     computed fresh at boot (`getent group docker | cut -d: -f3`, in
-     every cloud's `cloud-init.yaml.tftpl`), not hardcoded, since the
-     actual GID isn't guaranteed stable across hosts/distros (confirmed
-     998 on this AWS instance — don't assume that value elsewhere).
-  2. This feature also needs an actual `docker` CLI binary reachable
-     from inside the console's own container, which its image didn't
-     provide. Fixed with a change in the console's own, separate
-     project (made with explicit user approval, read-first per the
-     standing rule never to touch that repo unassisted) — its image now
-     includes one.
-  **Both confirmed working live** against the AWS deployment: `docker
-  exec <console-container> docker ps` lists every sibling container,
-  and starting a tail against `claimfraud-deploy-orchestration-service`
-  streamed real log lines matching a claim submitted through the same
-  console. If this still fails after a fresh deploy, check both halves
-  independently — socket+group access first (`docker exec
-  claimfraud-deploy-test-console docker ps` should list containers, not
-  error), then whether the console's own image actually has the fix
-  (depends on which image tag got pulled).
+- **The console can't show container logs on this cloud deployment.**
+  It needs read-only access to the host's Docker daemon:
+  `docker-compose.deploy.console.yml` mounts
+  `/var/run/docker.sock:/var/run/docker.sock:ro` and sets
+  `group_add: ["${DOCKER_GID}"]` — the container's non-root user can't use
+  the socket from the mount alone, since it isn't in the host's `docker`
+  group by default. `DOCKER_GID` is computed fresh at boot
+  (`getent group docker | cut -d: -f3`, in every cloud's
+  `cloud-init.yaml.tftpl`), not hardcoded, since the GID isn't stable
+  across hosts/distros (998 on the AWS instance — don't assume that
+  elsewhere). If logs still don't show after a fresh deploy, check the
+  mount and group first, then that the pulled console image tag is
+  current.
