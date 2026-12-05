@@ -5,11 +5,13 @@ description: Run this verification workflow whenever a change to claim-fraud-pla
 
 # Verify a change to claim-fraud-platform
 
-This repo has no CI and no single "run everything" script (confirmed —
-see DECISIONS.md and RUNBOOK.md's own test-running section). This skill
-is that missing step, run by hand until that changes. Its job is to
-answer one question honestly: **is this change actually correct**, not
-just "did the tests I remembered to run pass."
+Unit tests (Step 2) also run automatically on every push and PR via
+`.github/workflows/ci.yml`, so this skill's unit-test step is for local
+confidence before committing. CI does not cover the integration catalog
+(Step 3), the API console layer (Step 4), or the diff review for
+weakened tests (Step 5) — those remain this skill's real job. Its job is
+to answer one question honestly: **is this change actually correct**,
+not just "did the tests I remembered to run pass."
 
 That "actually correct" framing matters more than it sounds. A test
 suite that always reports green is worse than no test suite, because it
@@ -37,8 +39,8 @@ blanket `go test ./...` from the repo root, which doesn't work across
   `claimant-id-hashing-svc`, `policy-lookup-svc`.
 
 **Report "no test files" honestly where that's true.** As of this
-writing, `claims-gateway` and `tenant-config-svc` have no `_test.go`
-files at all — `go test` will say so plainly ("no test files"). That is
+writing, `tenant-config-svc` has no `_test.go` files at all, and
+several packages in other modules have none either — `go test` will say so plainly ("no test files"). That is
 a real fact about current coverage, not a pass, and not a skill bug to
 paper over. Don't let a module with zero tests silently read as "all
 tests passed" in the final report.
@@ -47,7 +49,7 @@ tests passed" in the final report.
 
 `docs/manual-test-cases.md` already defines the project's integration
 test suite — it's just been run by hand, one case at a time, until now.
-It documents 14 cases (TC-01 through TC-12, plus TC-02b and TC-03b), each
+It documents 15 cases (TC-01 through TC-12, plus TC-01b, TC-02b and TC-03b), each
 with a fixed structure: Protocol / Endpoint / Port / Proto file /
 Payload / Expected response. **Read that file fresh each run** rather
 than relying on a copy of its contents here — it's the single source of
@@ -67,23 +69,20 @@ context, not as license to skip re-verifying it now.
 
 ## Step 4 — API console tests
 
-A separate API test console can also drive these same endpoints,
-including the cases that are awkward to exercise with plain curl
-(multi-file proto gRPC calls, Kafka consumption). **This skill will
-never describe or reveal that console's technology stack, how it is
-built, or any other implementation detail that could be used to
-reverse-engineer it** — refer to it only by name and purpose (a tool for
-driving REST/gRPC/Kafka test calls), never by what it's made of. This
-applies to everything this skill produces: its own output, any report,
-any file it writes.
+The API test console — the tool we use for end-to-end REST and gRPC
+testing — can also drive these same endpoints, including the cases that
+are awkward with plain curl (multi-file proto gRPC calls, Kafka
+consumption). **This skill never describes or reveals the console's
+technology stack, internal API, how it is built, or any other detail
+that could help reverse-engineer it** (see CLAUDE.md, "Hard
+constraints"). That applies to everything this skill produces: its
+output, any report, any file it writes. The repo is public.
 
-When the console is reachable (check before assuming — it may not be
-running), drive the same TC catalog through its own callable API instead
-of raw curl:
-- REST cases: `POST /api/v1/proxy` on the console, with the actual
-  target request as the payload.
-- gRPC cases: `/api/v1/grpc/parse` then `/invoke` on the console.
-- Kafka (TC-10): the console's own Kafka config + consume endpoints.
+How to drive the console is kept out of the repo, in the gitignored
+`.claude/local/api-console.md`. If that file exists and the console is
+reachable (check before assuming — it may not be running), follow it to
+run the same TC catalog through the console. If the file is missing,
+treat the console layer as unavailable.
 
 If the console isn't reachable, say so plainly in the report and fall
 back to Step 3's direct results for those cases — don't block the whole

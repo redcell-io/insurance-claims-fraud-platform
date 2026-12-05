@@ -44,6 +44,9 @@ Thumbs.db
 
 # Claude Code: personal/machine-local permission overrides, not shared project config
 .claude/settings.local.json
+# Claude Code: private notes and the confidential-terms list read by
+# .claude/hooks/pre-commit-guard.sh — must never reach the public repo
+.claude/local/
 
 # scripts/watchdog-check.ps1's local state (first-seen timestamps,
 # prompt-sent markers, per-cloud protect.flag opt-outs) and its log —

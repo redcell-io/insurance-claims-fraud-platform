@@ -223,12 +223,11 @@ available to send.
 (DESIGN.md §10), replacing the log-only stub. Messages are plain
 JSON-encoded `ScoredClaimEvent` structs, keyed by `tenant_id` for
 partitioning. The broker itself is Redpanda via `docker-compose.yml`
-(Kafka-API compatible, same choice already proven out in the separate
-all-in-one-end-to-end-test-console project), exposed on host port
-**`19092`**, not Kafka's conventional `9092` — that port already belongs
-to address-normalization-svc's own gRPC server in this repo, and
-separately to the test-console project's own Redpanda broker; `19092`
-avoids colliding with either. Also added `on_failure: skip` to the
+(Kafka-API compatible, a single lightweight binary for local dev), exposed
+on host port **`19092`**, not Kafka's conventional `9092` — that port
+already belongs to address-normalization-svc's own gRPC server in this
+repo, and other local tooling commonly claims it too; `19092` avoids
+colliding with any of it. Also added `on_failure: skip` to the
 `publish` node (`claim.fnol.yaml` v3) — the score is already computed by
 the time this stage runs, so a broker outage should degrade the response
 (client still gets a score), not fail the whole request.
@@ -239,9 +238,8 @@ partitioned — without first building the full DESIGN.md §10 messaging
 stack (Protobuf wire format, schema registry, topic provisioning as its
 own concern). Same "thin slice first" reasoning as #1/#3/#8/#12/#13.
 JSON specifically (not raw Protobuf bytes) also keeps the message
-human-readable in the test console's Kafka panel without needing Avro/
-schema-registry decode support it doesn't have — directly useful for
-`docs/manual-test-cases.md`'s console-driven verification.
+human-readable in any Kafka consumer without a schema registry —
+directly useful for `docs/manual-test-cases.md`'s verification.
 
 **Deferred:** Protobuf wire format + Confluent schema registry
 integration for `claims.realtime` (DESIGN.md's target messaging
@@ -1071,6 +1069,12 @@ not just a suggestion. When picked up, the `verify-changes` skill's own
 three test layers are the natural starting point for what the pipeline
 should run.
 
+**Update (2026-12-04):** the "no GitHub Actions" line above is no longer
+true. `.github/workflows/ci.yml` now runs `go vet`/`go test` and
+`mvn test` per module on every push and PR. That covers unit tests only:
+the deploy half of this decision (build/push images, Terraform apply,
+smoke-test, destroy) is still unstarted and still sequenced as above.
+
 ## 26. API test console co-located on the deploy instance, proven live against AWS
 
 **Decision:** the separate API test console (REST/gRPC/Kafka testing,
@@ -1095,55 +1099,84 @@ SG/NSG ingress rule per cloud (port 8090) restrict the console's own
 UI/API port the same way `prometheus_allowed_cidr` already restricts
 Prometheus's.
 
-**Proven live against a real AWS deployment, not just locally** (full
-narrative in this session's own memory, not repeated here): direct REST
-TC-01 and the same call through the console's `/api/v1/proxy` both
-matched exactly; a gRPC call through the console's parse/invoke flow
-worked; Kafka streaming worked end-to-end (submitted claim → confirmed
-`"published to kafka"` in `orchestration-service`'s own log → appeared
-live in the console's Kafka panel); and the console's own Docker-based
-log tailing streamed real lines from `orchestration-service`.
+**Proven live against a real AWS deployment, not just locally**: TC-01
+matched exactly both directly and through the console; a gRPC call
+through the console worked; Kafka streaming worked end-to-end (submitted
+claim → `"published to kafka"` in `orchestration-service`'s log →
+message visible in the console); and the console streamed real log lines
+from `orchestration-service`.
 
-**The two "localhost" gotchas, worth remembering generally**: every
-saved/imported request in the console's own collection targeted
-`localhost:<port>`, correct only for local, host-native dev where the
+**The "localhost" gotcha, worth remembering generally**: requests saved
+for local dev target `localhost:<port>`, which is only correct when the
 console and every service share one machine's loopback. On this
-deployment the console is its own container too, so `localhost` inside
-it means only itself — every Target/URL/Brokers field had to be
-repointed at the actual compose service name instead
-(`claims-gateway:8080`, `tenant-config-svc:9094`, `broker:9092`, not
-`19092` which is the host-facing listener). Full mapping table and the
-separate browser secure-context gotcha (`crypto.randomUUID` needs
-HTTPS or literal `localhost` — fixed via SSH tunnel, not a code change)
-are in RUNBOOK.md's Troubleshooting section, not repeated here.
+deployment the console is its own container, so `localhost` inside it
+means only itself — every target had to be repointed at the compose
+service name instead (`claims-gateway:8080`, `tenant-config-svc:9094`,
+`broker:9092`, not `19092`, which is the host-facing listener). The full
+mapping table is in RUNBOOK.md's Troubleshooting section.
 
-**Docker log tailing needed a real fix, not just config** — and it's
-now done, in two parts:
-1. **In this repo**: `docker-compose.deploy.console.yml` mounts
-   `/var/run/docker.sock:/var/run/docker.sock:ro` and sets
-   `group_add: ["${DOCKER_GID}"]` (the container's own non-root user has
-   no access to the socket otherwise). `DOCKER_GID` is computed fresh at
-   boot (`getent group docker | cut -d: -f3` in each cloud's
-   `cloud-init.yaml.tftpl`'s `runcmd`) rather than hardcoded, since the
-   actual GID isn't guaranteed stable across hosts/distros.
-2. **In the console's own, separate project**: its log-tailing feature
-   needs an actual `docker` CLI binary reachable inside its own
-   container, which its image didn't ship. With the user's explicit
-   approval — read-first, per their standing instruction never to touch
-   that repo unassisted — a change was made there so its image now
-   includes one. Rebuilt and pushed from that project's own build
-   process; nothing about how that project is built is repeated here —
-   see [[api-test-console-confidentiality]].
+**Log viewing needs host Docker access**: `docker-compose.deploy.console.yml`
+mounts `/var/run/docker.sock` read-only and sets
+`group_add: ["${DOCKER_GID}"]` (the container's non-root user has no
+access to the socket otherwise). `DOCKER_GID` is computed fresh at boot
+(`getent group docker | cut -d: -f3` in each cloud's
+`cloud-init.yaml.tftpl` `runcmd`) rather than hardcoded, since the GID
+isn't stable across hosts/distros. A console-side change was also needed
+and was made in the console's own project; its details are deliberately
+not recorded in this public repo.
 
-**Why tracked here specifically:** so a future session porting this
-same co-location pattern to Azure/OCI (both still pending their own
-`terraform apply`) doesn't have to rediscover either the
-`localhost`-vs-compose-service-name gotcha or the two-part Docker
-log-tailing fix from scratch — both apply identically there, since all
-three clouds' `cloud-init.yaml.tftpl`/`compute.tf` already carry the
-same `DOCKER_GID`/console wiring.
-**How to apply:** when Azure/OCI are eventually applied for real, expect
-the same `localhost`-vs-service-name correction to be needed on any
-saved console collection reused there, and confirm the Docker tail
-source works the same way it now does on AWS — don't assume it's
-AWS-specific just because that's where it was first proven.
+**Why tracked here specifically:** so porting this co-location pattern to
+Azure/OCI (both still pending their own `terraform apply`) doesn't mean
+rediscovering the `localhost`-vs-compose-service-name gotcha or the
+Docker-access wiring — all three clouds' `cloud-init.yaml.tftpl` and
+`compute.tf` already carry the same `DOCKER_GID`/console wiring.
+**How to apply:** when Azure/OCI are applied for real, expect the same
+service-name correction on any reused saved requests, and confirm log
+viewing works the same way it does on AWS.
+
+## 27. Keeping the API test console confidential in a public repo: rule, hook and reviewer, no coordinator yet
+
+**Decision:** the repo is public, and the API test console, the tool we
+use for end-to-end REST and gRPC testing, is not. Earlier docs had
+described it in more detail than intended. After removing those details
+from the current files, three layers keep them out:
+
+1. **`CLAUDE.md`** holds the always-on rule and the one approved way to
+   refer to the console. Every Claude Code session loads it.
+2. **A `PreToolUse` hook** (`.claude/hooks/pre-commit-guard.sh`) blocks
+   Claude's own `git commit`, `gh pr create` and `gh pr edit` when the
+   staged diff or the command text (commit message, PR body) contains a
+   secret pattern or a forbidden term. It runs every time and needs no
+   judgment.
+3. **A read-only `docs-reviewer` subagent** (`.claude/agents/`) makes the
+   judgment calls a word list can't, such as a paraphrase that describes
+   the console without naming anything. It also checks docs against the
+   code for accuracy. Its first run found no confidentiality issues and
+   five accuracy issues, three fixed on the same branch
+   (`docs/reviews/code-review-2026-12-04-docs-review.md`).
+
+**Why the term list is not committed:** a list of what must stay hidden
+would disclose it. The list and private usage notes live in the
+gitignored `.claude/local/`. The hook and the reviewer read them at run
+time, and the committed files only point there.
+
+**Why the hook fails closed:** Git for Windows ships GNU grep 3.0, which
+aborts when `-i` is combined with `-F -f`. The first draft treated that
+crash as "no match" and let every commit through, so its tests only
+passed for the secret patterns. The hook now lowercases both sides
+instead of using `-i`, and blocks the commit if grep exits with an
+error. A guard that fails open defeats the point of having one.
+
+**Why no coordinator agent yet:** there are two reviewers
+(`code-improver`, `docs-reviewer`), and the main session already picks
+which to run, checks the results and saves the report. A dedicated
+orchestrator would add moving parts without a real benefit. To keep that
+option cheap, each agent has one job, read-only tools, and the same
+finding format (file:line, category, severity, why, current, suggested),
+so their output can be merged later.
+**How to apply:** add a coordinator once three or more reviewers should
+run together on every PR, or once a review → fix → verify loop should
+run unattended. Commits made by hand outside Claude Code bypass the hook;
+a git `pre-commit` hook reading the same list would close that gap.
+Git history still contains the details removed here; whether to rewrite
+it is an open decision.

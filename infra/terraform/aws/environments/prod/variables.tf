@@ -61,7 +61,7 @@ variable "common_tags" {
 variable "instance_type" {
   type        = string
   default     = "t3.medium"
-  description = "x86_64, 4GB — deliberately NOT the free-tier t2.micro/t3.micro (1GB). A real, paid instance; this environment's deploy workflow tears it down at the end of every run (ephemeral, not persistent — see DECISIONS.md)."
+  description = "x86_64, 4GB — deliberately NOT the free-tier t2.micro/t3.micro (1GB). A real, paid instance, ephemeral rather than persistent: tear it down after each use (by hand today; the planned deploy workflow will automate it, see DECISIONS.md #25)."
 }
 
 variable "vpc_cidr" {
