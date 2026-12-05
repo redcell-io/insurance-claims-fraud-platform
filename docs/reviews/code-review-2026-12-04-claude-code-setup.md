@@ -1,6 +1,6 @@
 # Claude Code Setup Review — 2026-12-04
 
-> **Status:** on branch `docs-confidentiality-cleanup` (PR pending). Finding 1 fixed (`CLAUDE.md` added). Finding 2 fixed (`SKILL.md` corrected, dated update added to `DECISIONS.md` #25). Finding 3 partly fixed: commit guard added (`.claude/hooks/pre-commit-guard.sh`, secrets plus confidential terms), gofmt hook still open. Findings 4 and 5 open.
+> **Status:** finding 1 fixed (`CLAUDE.md` added) and finding 2 fixed (`SKILL.md` corrected, dated update added to `DECISIONS.md` #25) in [#5](https://github.com/redcell-io/insurance-claims-fraud-platform/pull/5). Finding 3 partly fixed in [#5](https://github.com/redcell-io/insurance-claims-fraud-platform/pull/5): commit guard added (`.claude/hooks/pre-commit-guard.sh`, secrets plus confidential terms), gofmt hook still open. Findings 4 and 5 open.
 
 Read-only review, run with the `code-improver` agent, of how this repo uses Claude Code's customization features (CLAUDE.md, skills, subagents, hooks, MCP). The yardstick is the Claude Code course lesson "Skills vs. other Claude Code features":
 
