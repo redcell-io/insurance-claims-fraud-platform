@@ -1,6 +1,6 @@
 # Documentation Review — 2026-12-04
 
-> **Status:** findings 1–3 fixed in [#5](https://github.com/redcell-io/insurance-claims-fraud-platform/pull/5). Findings 4 and 5 open. No confidentiality findings.
+> **Status:** findings 1–3 fixed in [#5](https://github.com/redcell-io/insurance-claims-fraud-platform/pull/5). Findings 4 and 5 fixed on branch `review-status-pr5` (PR pending). No confidentiality findings.
 
 First run of the read-only `docs-reviewer` agent (`.claude/agents/docs-reviewer.md`), over the working tree of branch `docs-confidentiality-cleanup` (merged as #5): tracked files plus new files not yet committed. It checks confidentiality, accuracy against the code, and consistency across docs. Because the agent is new, this run used a general-purpose subagent given the same instructions.
 
@@ -50,4 +50,4 @@ No findings. The reviewer searched tracked and new files for every term on the p
 
 - **Confidentiality:** 0 findings. This branch's cleanup holds up.
 - **Accuracy / consistency:** 5 findings (1 High, 3 Medium, 1 Low). Findings 1, 2 and 3 are fixed in #5.
-- **Still open:** findings 4 and 5, both in the README's repo-layout section.
+- Findings 4 and 5 are fixed on branch `review-status-pr5`: the layout tree now matches the repo, and the README says there is no `frontend/` yet.

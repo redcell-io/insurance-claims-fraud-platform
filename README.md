@@ -57,12 +57,19 @@ claim-fraud-platform/
 ├── docker-compose.yml               # local dev infra: broker + prometheus (host-native services)
 ├── docker-compose.deploy.yml         # fully-containerized stack (demo-grade VM deploy, builds locally)
 ├── docker-compose.deploy.images.yml  # override: pre-built OCIR images instead of build: (used on the VM)
-├── infra/
-│   ├── docker/                      # (legacy placeholder — real per-service Dockerfiles live in services/*/)
-│   └── terraform/oci/               # Terraform: OCI VM + networking for the actual deploy (DECISIONS.md #21)
+├── docker-compose.deploy.console.yml # override: co-locates the API test console on the VM (DECISIONS.md #26)
+├── .github/workflows/ci.yml          # go vet/go test + mvn test per module on every push and PR
+├── infra/terraform/                  # Terraform: one VM + networking per cloud (no per-service Dockerfiles here — they live in services/*/)
+│   ├── oci/                         # OCI (DECISIONS.md #21; blocked on Ampere A1 capacity)
+│   ├── azure/                       # Azure (built, not yet applied)
+│   ├── aws/                         # AWS: bootstrap/ (state backend) + environments/{dev,staging,prod}/
+│   ├── modules/aws-single-instance/ # shared module the three AWS environments call
+│   └── shared.tfvars.example        # SSH key + OCIR credentials shared across clouds
 ├── scripts/
 │   ├── start-all.sh                 # host-native dev loop — all 7 services
-│   └── build-and-push-oci.sh        # builds all 7 images for linux/arm64, pushes to OCIR
+│   ├── build-and-push-oci.sh        # builds all 7 images (arm64, or amd64 via PLATFORM), pushes to OCIR
+│   ├── teardown-cloud.sh            # terraform destroy for a given cloud/environment
+│   └── *watchdog*.ps1               # optional local watchdog that destroys forgotten cloud deploys
 ├── proto/                           # shared .proto contracts (single source of truth)
 ├── config/                          # tenant + DAG config YAML (shared, not nested in a service)
 │   ├── tenants.yaml
@@ -79,8 +86,11 @@ claim-fraud-platform/
 │   ├── policy-lookup-svc/           # Java 25 / Spring Boot / Maven — enrichment
 │   └── model-service/               # rules-based fraud-scoring (not ML yet)
 │       # each service/*/Dockerfile builds that service for docker-compose.deploy.yml
-└── frontend/                        # React
+└── docs/                            # manual test catalog, review reports (docs/reviews/)
 ```
+
+A React frontend is part of the target design (DESIGN.md §2) but not
+started; there is no `frontend/` folder yet.
 
 ## Prerequisites
 

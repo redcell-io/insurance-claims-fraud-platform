@@ -1178,5 +1178,8 @@ so their output can be merged later.
 run together on every PR, or once a review → fix → verify loop should
 run unattended. Commits made by hand outside Claude Code bypass the hook;
 a git `pre-commit` hook reading the same list would close that gap.
-Git history still contains the details removed here; whether to rewrite
-it is an open decision.
+Git history still contains the details removed here. **Decided
+(2026-12-06): history is not rewritten.** A rewrite would need a
+force-push that breaks every existing clone and can't be undone, and the
+old commits mostly hold names and routes rather than source code. The
+cleanup applies from #5 onward.
