@@ -1178,5 +1178,19 @@ so their output can be merged later.
 run together on every PR, or once a review → fix → verify loop should
 run unattended. Commits made by hand outside Claude Code bypass the hook;
 a git `pre-commit` hook reading the same list would close that gap.
-Git history still contains the details removed here; whether to rewrite
-it is an open decision.
+**History rewritten (2026-12-06).** A scan of all 43 commits found 36
+added lines across 6 commits (September to November 2026) that named or
+described the console. No commit messages and no source code were
+affected. `git filter-repo --replace-text` replaced those details with
+neutral wording, using a mapping kept outside the repo, and both
+branches were force-pushed. Checks before pushing: no matches for any
+term in any commit, the current files byte-identical to before, and
+authors, dates and commit messages unchanged. Only five doc and config
+files changed anywhere in history. Every commit hash changed. A first
+attempt also rewrote a standard gRPC call in this platform's own Go
+code, which would have broken old builds. It was caught by listing
+every file the rewrite touched and redone before anything was pushed.
+**Known residue, accepted:** GitHub keeps read-only `refs/pull/1-5/head`
+refs that a force-push can't change, so the original commits stay
+reachable through PRs #1–#5 unless GitHub Support purges them. The
+owner chose not to pursue that.

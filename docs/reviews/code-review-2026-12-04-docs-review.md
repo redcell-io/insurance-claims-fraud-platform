@@ -1,8 +1,8 @@
 # Documentation Review — 2026-12-04
 
-> **Status:** on branch `docs-confidentiality-cleanup` (PR pending). Findings 1, 2 and 3 fixed. Findings 4 and 5 open. No confidentiality findings.
+> **Status:** findings 1–3 fixed in [#5](https://github.com/redcell-io/insurance-claims-fraud-platform/pull/5). Findings 4 and 5 fixed on branch `review-status-pr5` (PR pending). No confidentiality findings.
 
-First run of the read-only `docs-reviewer` agent (`.claude/agents/docs-reviewer.md`), over the working tree of branch `docs-confidentiality-cleanup`: tracked files plus new files not yet committed. It checks confidentiality, accuracy against the code, and consistency across docs. Because the agent is new, this run used a general-purpose subagent given the same instructions.
+First run of the read-only `docs-reviewer` agent (`.claude/agents/docs-reviewer.md`), over the working tree of branch `docs-confidentiality-cleanup` (merged as #5): tracked files plus new files not yet committed. It checks confidentiality, accuracy against the code, and consistency across docs. Because the agent is new, this run used a general-purpose subagent given the same instructions.
 
 **Verification:** Claude checked findings 1 and 2 against the repo before saving: `.github/workflows/` contains only `ci.yml`, and `DECISIONS.md` #25 did still say no GitHub Actions existed.
 
@@ -18,19 +18,19 @@ No findings. The reviewer searched tracked and new files for every term on the p
 
 **Suggested:** "A `deploy.yml` pipeline that applies, smoke-tests and destroys automatically is planned (DECISIONS.md #25) but not built yet. For now, tear down by hand with `scripts/teardown-cloud.sh aws <env>` as soon as validation finishes." The comments in `environments/*/versions.tf`, `backend.tf` and `bootstrap/outputs.tf` that refer to `deploy.yml` are lower risk, but each should get a "once built" qualifier.
 
-**Fixed:** the README now says teardown is manual today and the pipeline is planned (DECISIONS.md #25). That covers lines 17-21 and 150-152, plus two more present-tense pipeline claims at lines 84 and 176. The Terraform comments and the `instance_type` variable descriptions in all three environments now say "planned" or "once built". `terraform fmt -check` passes.
+**Fixed in #5:** the README now says teardown is manual today and the pipeline is planned (DECISIONS.md #25). That covers lines 17-21 and 150-152, plus two more present-tense pipeline claims at lines 84 and 176. The Terraform comments and the `instance_type` variable descriptions in all three environments now say "planned" or "once built". `terraform fmt -check` passes.
 
 ## 2. DECISIONS.md #25 says no GitHub Actions exist — `DECISIONS.md:1035-1037` — Accuracy / Consistency — Medium
 
 **Why it matters:** `ci.yml` runs on every push and PR, so the claim is false. This is the half of setup-review finding 2 that hadn't been fixed yet.
 
-**Fixed:** a dated update under #25 records that `ci.yml` covers unit tests and that the deploy pipeline is still unstarted. The original text stays as history.
+**Fixed in #5:** a dated update under #25 records that `ci.yml` covers unit tests and that the deploy pipeline is still unstarted. The original text stays as history.
 
 ## 3. Setup review's Status line is stale — `docs/reviews/code-review-2026-12-04-claude-code-setup.md:3` — Accuracy — Medium
 
 **Why it matters:** it said all five findings were open, but this branch fixes finding 1 and parts of findings 2 and 3.
 
-**Fixed:** the Status line now lists what is fixed and what is still open.
+**Fixed in #5:** the Status line now lists what is fixed and what is still open.
 
 ## 4. README repo layout is out of date — `README.md:50-83` — Accuracy — Medium
 
@@ -49,5 +49,5 @@ No findings. The reviewer searched tracked and new files for every term on the p
 ## Summary
 
 - **Confidentiality:** 0 findings. This branch's cleanup holds up.
-- **Accuracy / consistency:** 5 findings (1 High, 3 Medium, 1 Low). Findings 1, 2 and 3 are fixed on this branch.
-- **Still open:** findings 4 and 5, both in the README's repo-layout section.
+- **Accuracy / consistency:** 5 findings (1 High, 3 Medium, 1 Low). Findings 1, 2 and 3 are fixed in #5.
+- Findings 4 and 5 are fixed on branch `review-status-pr5`: the layout tree now matches the repo, and the README says there is no `frontend/` yet.
